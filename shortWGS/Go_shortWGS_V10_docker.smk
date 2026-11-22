@@ -37,6 +37,9 @@ SRST2_ENV   = config.get("srst2_env", "srst2")
 SRST2_CMD   = config.get("srst2_cmd", f"micromamba run -n {SRST2_ENV} srst2")
 REPORT_RMD  = config.get("report_rmd", "/pipeline/scripts/20251007_Summary_WGS_tem_v3.Rmd")
 
+# DB upload CSV (WGS_db_upload.csv)
+RESEQ_DEPTH    = float(config.get("reseq_depth", 15))            # MLST depth < this -> need_resequencing=1
+
 # Global skip log
 SKIP_LOG = f"{OUTPUT_DIR}/skip.log"
 
@@ -187,6 +190,7 @@ rule all:
 
         # 5) Master CSV
         master_csv = f"{OUTPUT_DIR}/summary_master.csv",
+        db_csv     = f"{OUTPUT_DIR}/WGS_db_upload.csv",
         
         # 6) Summary (Rmd)
         summary = f"{OUTPUT_DIR}/summary_report.html",
@@ -1111,6 +1115,70 @@ rule make_master_table:
                 ])
                 
                 
+# ---------- 4b) DB upload CSV (WGS DB 형식) ----------
+# id,isolate_num,date_sequenced,date_collected,sequence_type,depth,need_resequencing,organism,arg
+# id(DB 자동 번호)와 date_collected(파이프라인에 정보 없음)는 빈칸.
+rule make_db_table:
+    input:
+        kraken_top = expand(f"{OUTPUT_DIR}/2a_kraken2/{{sample}}.top_species.txt", sample=SAMPLES),
+        mlst_done  = f"{OUTPUT_DIR}/2_ST_srst2_out/mlst_srst2.done.txt",
+        args_done  = f"{OUTPUT_DIR}/3_ARGs_srst2_out/args_srst2.done.txt"
+    output:
+        table = f"{OUTPUT_DIR}/WGS_db_upload.csv"
+    run:
+        import csv, datetime, glob, os, re
+
+        def read_mlst(sample):
+            """srst2 MLST 결과 첫 행 -> (ST, depth). 결과가 없으면 ("", "")."""
+            p = f"{OUTPUT_DIR}/2_ST_srst2_out/{sample}.mlst.txt"
+            if not os.path.exists(p) or os.path.getsize(p) == 0:
+                return "", ""
+            with open(p) as fh:
+                rows = list(csv.DictReader(fh, delimiter="\t"))
+            if not rows:
+                return "", ""
+            rec = {k.strip().lower(): (v or "").strip() for k, v in rows[0].items() if k}
+            st = rec.get("st", "")
+            # srst2 표기: * = allele mismatch, ? = uncertainty. ST에 없으면 붙인다.
+            if st and "*" not in st and rec.get("mismatches", "0") not in ("", "0", "-"):
+                st += "*"
+            if st and "?" not in st and rec.get("uncertainty", "-") not in ("", "0", "-"):
+                st += "?"
+            return st, rec.get("depth", "")
+
+        # ARG: srst2 CARD fullgenes 결과의 allele (끝의 _<seqid> 제거)
+        arg_genes = {}
+        for p in glob.glob(f"{OUTPUT_DIR}/3_ARGs_srst2_out/__genes__CARD__fullgenes__CARD*__results.txt"):
+            with open(p) as fh:
+                for rec in csv.DictReader(fh, delimiter="\t"):
+                    s = (rec.get("Sample") or "").strip()
+                    allele = (rec.get("allele") or rec.get("gene") or "").strip()
+                    seqid = (rec.get("seqid") or "").strip()
+                    if not s or not allele:
+                        continue
+                    if seqid and allele.endswith("_" + seqid):
+                        allele = allele[: -(len(seqid) + 1)]
+                    arg_genes.setdefault(s, set()).add(allele.rstrip("*?"))
+
+        date_seq = datetime.date.today().strftime("%Y-%m-%d 00:00:00")   # 파이프라인 실행 날짜
+
+        with open(output.table, "w", newline="") as out:
+            w = csv.writer(out)
+            w.writerow(["id", "isolate_num", "date_sequenced", "date_collected", "sequence_type",
+                        "depth", "need_resequencing", "organism", "arg"])
+            for s in SAMPLES:
+                with open(f"{OUTPUT_DIR}/2a_kraken2/{s}.top_species.txt") as fh:
+                    organism = fh.read().strip()
+                st, depth = read_mlst(s)
+                try:
+                    reseq = "1" if float(depth) < RESEQ_DEPTH else "0"
+                except ValueError:
+                    reseq = ""   # MLST 미실행/실패: depth로 판정 불가
+                genes = sorted(arg_genes.get(s, set()), key=str.lower)
+                w.writerow(["", re.sub(r"_S\d+$", "", s), date_seq, "", st,
+                            depth, reseq, organism, ", ".join(genes)])
+
+
 # ---------- 5) Summary (Rmd 호출) ----------
 rule summary_report:
     input:

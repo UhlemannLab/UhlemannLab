@@ -150,6 +150,7 @@ OUT/
   multiqc_report.html
   multiqc.done.txt
   summary_master.csv
+  WGS_db_upload.csv
   summary_report.html
   skip.log
   shortwgs.log
@@ -162,6 +163,10 @@ Key files:
 - `2_ST_srst2_out/mlst_master.csv`
 - `5_TETyper/tetyper_summary.json`
 - `summary_master.csv`
+- `WGS_db_upload.csv` — WGS DB 업로드 형식 (`id,isolate_num,date_sequenced,date_collected,sequence_type,depth,need_resequencing,organism,arg`)
+  - `isolate_num`: 샘플 이름에서 `_S<n>` 제거 · `date_sequenced`: 파이프라인 실행 날짜 · `organism`: Kraken2 top species · `sequence_type`/`depth`: srst2 MLST (`*` mismatch, `?` uncertainty, `NF` not found)
+  - `need_resequencing`: MLST depth < 15 이면 `1` (config `reseq_depth`; 2025-01-24 sequencing record 판정과 가장 잘 맞는 경계). MLST가 돌지 않으면 빈칸
+  - `arg`: srst2 CARD fullgenes 의 allele (끝 `_<seqid>` 제거), 대소문자 무시 정렬 · `id`, `date_collected`: 빈칸
 - `summary_report.html`
 
 Prefilter artifacts (sibling of input FASTQ dir):
