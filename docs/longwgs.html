@@ -74,7 +74,7 @@ bash Go_merge_rename.sh -i fastq_pass -o merged_fastqs -m samples_barcodes.txt</
       <p>Then use <code>merged_fastqs/</code> as the <code>-i</code> input for the pipeline.</p>
 
       <h2>Run</h2>
-      <div class="card"><pre><code>./longWGS/Go_longWGS_V1_1.sh \
+      <div class="card"><pre><code>bash Go_longWGS.sh \
   -i /path/to/fastq \
   -o /path/to/output \
   -d /path/to/db \
@@ -83,10 +83,10 @@ bash Go_merge_rename.sh -i fastq_pass -o merged_fastqs -m samples_barcodes.txt</
 
       <h2>Failure Mode</h2>
       <div class="card"><pre><code># default: stop on stage failures
-./longWGS/Go_longWGS_V1_1.sh -i IN -o OUT -d DB -M strict -K
+bash Go_longWGS.sh -i IN -o OUT -d DB -M strict -K
 
 # continue to summary Excel even if some Bakta jobs fail
-./longWGS/Go_longWGS_V1_1.sh -i IN -o OUT -d DB -M permissive -K</code></pre></div>
+bash Go_longWGS.sh -i IN -o OUT -d DB -M permissive -K</code></pre></div>
       <p>In <code>permissive</code> mode, failed Bakta samples are recorded in <code>0_failed_samples.tsv</code> and <code>7_bakta/&lt;sample&gt;/FAILED.txt</code>, while the final summary workbook is still generated from available outputs.</p>
 
       <h2>Real Example</h2>
